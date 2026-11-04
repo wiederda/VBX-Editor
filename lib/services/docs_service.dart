@@ -14,7 +14,7 @@ class VbxDocEntry {
 
 class VbxDocsService {
   static const String repoOwner = 'wiederda';
-  static const String repoName = 'vbx';
+  static const String repoName = 'vbxc';
   static const String branch = 'main';
   static const String docsPath = 'md';
 
@@ -24,9 +24,9 @@ class VbxDocsService {
   //
   // wiederda/vbx-plugins/
   // ├── yaml/
-  // │   └── yaml.md
+  // │   └── Readme.md
   // ├── docker/
-  // │   └── docker.md
+  // │   └── Readme.md
   // └── ...
   static const String pluginRepoName = 'vbx-plugins';
   static const String pluginBranch = 'main';
@@ -81,6 +81,9 @@ class VbxDocsService {
     final files = await dir
         .list()
         .where((f) => f.path.toLowerCase().endsWith('.md'))
+        // Alte Cache-Einträge aus der Zeit, als die Plugin-Dokumentation
+        // noch als "Readme.md" abgelegt wurde, ignorieren.
+        .where((f) => !_isReadmeFile(f.uri.pathSegments.last))
         .toList();
 
     final entries = <VbxDocEntry>[];
@@ -289,9 +292,9 @@ class VbxDocsService {
   ///
   ///   vbx-plugins/
   ///   ├── yaml/
-  ///   │   └── yaml.md
+  ///   │   └── Readme.md
   ///   ├── docker/
-  ///   │   └── docker.md
+  ///   │   └── Readme.md
   ///   └── ...
   ///
   /// Es werden keine Plugin-Namen fest im Editor hinterlegt.
@@ -340,11 +343,17 @@ class VbxDocsService {
     }
   }
 
+  /// Prüft, ob es sich um die Plugin-Readme handelt (Groß-/Kleinschreibung
+  /// wird ignoriert, da die Dateien im Repository "Readme.md" heißen).
+  static bool _isReadmeFile(String fileName) {
+    return fileName.toLowerCase() == 'readme.md';
+  }
+
   /// Lädt die Markdown-Dateien eines einzelnen Plugins.
   ///
   /// Erwartete Struktur:
   ///
-  ///   vbx-plugins/yaml/yaml.md
+  ///   vbx-plugins/yaml/Readme.md
   Future<void> _loadPluginDoc({
     required String pluginName,
     required Directory dir,
@@ -384,13 +393,21 @@ class VbxDocsService {
     );
 
     for (final item in mdFiles) {
-      final fileName = item['name'] as String;
+      final sourceFileName = item['name'] as String;
+
+      // In den Plugin-Ordnern heißt die Dokumentation "Readme.md".
+      // Im flachen Cache wird sie nach dem Plugin benannt, damit sich
+      // die Dokumentationen der Plugins nicht gegenseitig überschreiben.
+      final fileName = _isReadmeFile(sourceFileName)
+          ? '$pluginName.md'
+          : sourceFileName;
+
       final downloadUrl = item['download_url'] as String?;
 
       if (downloadUrl == null || downloadUrl.isEmpty) {
         throw Exception(
           'Keine Download-URL für '
-          '$pluginName/$fileName gefunden.',
+          '$pluginName/$sourceFileName gefunden.',
         );
       }
 
@@ -398,7 +415,7 @@ class VbxDocsService {
 
       if (rawResponse.statusCode != 200) {
         throw Exception(
-          'Plugin-Dokumentation $pluginName/$fileName konnte nicht '
+          'Plugin-Dokumentation $pluginName/$sourceFileName konnte nicht '
           'geladen werden (${rawResponse.statusCode}).',
         );
       }
