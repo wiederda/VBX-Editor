@@ -368,4 +368,301 @@ extension _VbxEditorAppFiles on _VbxEditorAppState {
       tab.markSaved();
     });
   }
+
+  /// Benennt eine Datei aus dem Explorer um. Gibt den neuen Pfad zurück
+  /// oder null, wenn der Vorgang abgebrochen/fehlgeschlagen ist.
+  Future<String?> _renameExplorerFile(String path) async {
+    final file = File(path);
+
+    if (!await file.exists()) {
+      if (mounted) {
+        setState(() {
+          _runOutput = 'Datei nicht gefunden: $path';
+        });
+      }
+      return null;
+    }
+
+    final currentName = _fileName(path);
+
+    final newName = await _promptExplorerFileName(
+      title: 'Datei umbenennen',
+      initialName: currentName,
+    );
+
+    if (newName == null || !mounted) {
+      return null;
+    }
+
+    final newPath = '${file.parent.path}${Platform.pathSeparator}$newName';
+
+    final oldAbsolute = file.absolute.path;
+    final newAbsolute = File(newPath).absolute.path;
+
+    final isSamePath = Platform.isWindows
+        ? newAbsolute.toLowerCase() == oldAbsolute.toLowerCase()
+        : newAbsolute == oldAbsolute;
+
+    if (!isSamePath &&
+        (await File(newPath).exists() || await Directory(newPath).exists())) {
+      if (mounted) {
+        setState(() {
+          _runOutput =
+              'Eine Datei oder ein Ordner mit dem Namen "$newName" '
+              'existiert bereits.';
+        });
+      }
+      return null;
+    }
+
+    try {
+      await file.rename(newPath);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _runOutput = 'Umbenennen fehlgeschlagen: $e';
+        });
+      }
+      return null;
+    }
+
+    if (mounted) {
+      setState(() {
+        // Falls die Datei im Editor geöffnet ist, muss der Tab auf den
+        // neuen Pfad zeigen, damit "Speichern" weiterhin funktioniert.
+        for (final tab in _tabs) {
+          final tabPath = tab.filePath;
+
+          if (tabPath == null) {
+            continue;
+          }
+
+          if (File(tabPath).absolute.path == oldAbsolute) {
+            tab.filePath = newPath;
+            tab.name = newName;
+          }
+        }
+      });
+    }
+
+    await _saveSession();
+
+    return newPath;
+  }
+
+  /// Löscht eine Datei aus dem Explorer. Gibt true zurück, wenn die
+  /// Datei tatsächlich gelöscht wurde.
+  Future<bool> _deleteExplorerFile(String path) async {
+    final file = File(path);
+
+    if (!await file.exists()) {
+      if (mounted) {
+        setState(() {
+          _runOutput = 'Datei nicht gefunden: $path';
+        });
+      }
+      return false;
+    }
+
+    final name = _fileName(path);
+    final absolute = file.absolute.path;
+
+    final openTabs = _tabs.where((tab) {
+      final tabPath = tab.filePath;
+
+      return tabPath != null && File(tabPath).absolute.path == absolute;
+    }).toList();
+
+    final hasUnsavedChanges = openTabs.any((tab) => tab.modified);
+
+    final confirmed = await showDialog<bool>(
+      context: _navigatorKey.currentContext!,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Datei löschen'),
+          content: Text(
+            hasUnsavedChanges
+                ? '"$name" ist im Editor geöffnet und enthält ungespeicherte '
+                      'Änderungen. Diese gehen beim Löschen verloren. '
+                      'Datei wirklich löschen?'
+                : openTabs.isNotEmpty
+                ? '"$name" ist im Editor geöffnet und wird beim Löschen '
+                      'geschlossen. Datei wirklich löschen?'
+                : 'Möchtest du "$name" wirklich löschen?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Löschen'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) {
+      return false;
+    }
+
+    try {
+      await file.delete();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _runOutput = 'Löschen fehlgeschlagen: $e';
+        });
+      }
+      return false;
+    }
+
+    if (mounted) {
+      setState(() {
+        final activeTab = _currentTab;
+        final removedTabs = <EditorTab>[];
+
+        _tabs.removeWhere((tab) {
+          final tabPath = tab.filePath;
+
+          if (tabPath == null) {
+            return false;
+          }
+
+          if (File(tabPath).absolute.path != absolute) {
+            return false;
+          }
+
+          removedTabs.add(tab);
+          return true;
+        });
+
+        for (final tab in removedTabs) {
+          tab.dispose();
+        }
+
+        if (removedTabs.isNotEmpty) {
+          if (_tabs.isEmpty) {
+            _createInitialTab();
+            _activeTab = 0;
+          } else if (activeTab != null && !removedTabs.contains(activeTab)) {
+            final index = _tabs.indexOf(activeTab);
+
+            _activeTab = index >= 0 ? index : _tabs.length - 1;
+          } else {
+            _activeTab = _activeTab.clamp(0, _tabs.length - 1);
+          }
+
+          if (activeTab != null && removedTabs.contains(activeTab)) {
+            _currentSyntaxInfo = null;
+            _currentParamIndex = 0;
+            _activeOpenParenIndex = null;
+            _dismissedParenIndex = null;
+            _syntaxHint.hide();
+          }
+        }
+      });
+    }
+
+    await _saveSession();
+
+    return true;
+  }
+
+  /// Fragt nach einem neuen Dateinamen. Gibt null zurück, wenn der
+  /// Dialog abgebrochen oder kein anderer Name eingegeben wurde.
+  Future<String?> _promptExplorerFileName({
+    required String title,
+    required String initialName,
+  }) async {
+    var value = initialName;
+    String? errorText;
+
+    return showDialog<String>(
+      context: _navigatorKey.currentContext!,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            void submit() {
+              final name = value.trim();
+              final error = _validateExplorerFileName(name);
+
+              if (error != null) {
+                setDialogState(() {
+                  errorText = error;
+                });
+                return;
+              }
+
+              Navigator.pop(context, name == initialName ? null : name);
+            }
+
+            return AlertDialog(
+              title: Text(title),
+              content: TextFormField(
+                initialValue: initialName,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Dateiname',
+                  errorText: errorText,
+                ),
+                onChanged: (newValue) {
+                  value = newValue;
+
+                  if (errorText != null) {
+                    setDialogState(() {
+                      errorText = null;
+                    });
+                  }
+                },
+                onFieldSubmitted: (_) => submit(),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Abbrechen'),
+                ),
+                FilledButton(
+                  onPressed: submit,
+                  child: const Text('Umbenennen'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String? _validateExplorerFileName(String name) {
+    if (name.isEmpty) {
+      return 'Der Name darf nicht leer sein.';
+    }
+
+    if (RegExp(r'[<>:"/\\|?*\x00-\x1F]').hasMatch(name)) {
+      return 'Der Name enthält ungültige Zeichen.';
+    }
+
+    if (name.endsWith('.') || name.endsWith(' ')) {
+      return 'Der Name darf nicht mit einem Punkt oder Leerzeichen enden.';
+    }
+
+    if (Platform.isWindows) {
+      final baseName = name.split('.').first.toUpperCase();
+
+      if (RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$').hasMatch(baseName)) {
+        return 'Dieser Name ist unter Windows reserviert.';
+      }
+    }
+
+    final lower = name.toLowerCase();
+
+    if (!FileService.allowedExtensions.any((ext) => lower.endsWith('.$ext'))) {
+      return 'Nicht unterstützte Dateiendung.';
+    }
+
+    return null;
+  }
 }

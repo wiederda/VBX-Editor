@@ -74,10 +74,43 @@ extension _VbxEditorAppUi on _VbxEditorAppState {
                                 left: 12,
                                 right: 4,
                               ),
-                              child: Text(
-                                tab.displayName,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final label = tab.displayName;
+
+                                  // Prüfen, ob der Name vollständig in den
+                                  // Tab passt. Nur bei abgeschnittenem Text
+                                  // wird ein Tooltip angezeigt.
+                                  final painter = TextPainter(
+                                    text: TextSpan(
+                                      text: label,
+                                      style: DefaultTextStyle.of(context).style,
+                                    ),
+                                    maxLines: 1,
+                                    textDirection: TextDirection.ltr,
+                                    textScaler: MediaQuery.textScalerOf(context),
+                                  )..layout();
+
+                                  final isTruncated =
+                                      painter.width > constraints.maxWidth;
+
+                                  painter.dispose();
+
+                                  final text = Text(
+                                    label,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  );
+
+                                  if (!isTruncated) {
+                                    return text;
+                                  }
+
+                                  return Tooltip(
+                                    message: label,
+                                    child: text,
+                                  );
+                                },
                               ),
                             ),
                           ),

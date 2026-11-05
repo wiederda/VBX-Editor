@@ -9,6 +9,8 @@ class ProjectExplorer extends StatefulWidget {
   final String rootPath;
   final bool isDark;
   final ValueChanged<String> onFileSelected;
+  final Future<String?> Function(String path) onRenameFile;
+  final Future<bool> Function(String path) onDeleteFile;
   final VoidCallback onClose;
 
   const ProjectExplorer({
@@ -16,6 +18,8 @@ class ProjectExplorer extends StatefulWidget {
     required this.rootPath,
     required this.isDark,
     required this.onFileSelected,
+    required this.onRenameFile,
+    required this.onDeleteFile,
     required this.onClose,
   });
 
@@ -52,6 +56,49 @@ class _ProjectExplorerState extends State<ProjectExplorer> {
   String _name(String path) {
     final normalized = path.replaceAll('\\', '/').replaceFirst(RegExp(r'/$'), '');
     return normalized.split('/').last;
+  }
+
+  /// Zeigt das Kontextmenü für eine Datei (Rechtsklick).
+  Future<void> _showFileMenu(FileSystemEntity entry, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject();
+
+    if (overlay is! RenderBox) {
+      return;
+    }
+
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromPoints(position, position),
+        Offset.zero & overlay.size,
+      ),
+      items: const [
+        PopupMenuItem<String>(value: 'rename', child: Text('Umbenennen')),
+        PopupMenuItem<String>(value: 'delete', child: Text('Löschen')),
+      ],
+    );
+
+    if (!mounted || action == null) {
+      return;
+    }
+
+    if (action == 'rename') {
+      final newPath = await widget.onRenameFile(entry.path);
+
+      if (!mounted || newPath == null) {
+        return;
+      }
+    } else if (action == 'delete') {
+      final deleted = await widget.onDeleteFile(entry.path);
+
+      if (!mounted || !deleted) {
+        return;
+      }
+    }
+
+    // Der Inhalt des betroffenen Ordners hat sich geändert -- beim
+    // nächsten Aufbau neu von der Festplatte lesen.
+    setState(_children.clear);
   }
 
   @override
@@ -168,13 +215,22 @@ class _ProjectExplorerState extends State<ProjectExplorer> {
       );
     }
 
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      contentPadding: EdgeInsets.only(left: 12.0 + depth * 12, right: 8),
-      leading: const ExplorerFileIcon(),
-      title: Text(name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-      onTap: () => widget.onFileSelected(entry.path),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: (details) {
+        _showFileMenu(entry, details.globalPosition);
+      },
+      onLongPressStart: (details) {
+        _showFileMenu(entry, details.globalPosition);
+      },
+      child: ListTile(
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        contentPadding: EdgeInsets.only(left: 12.0 + depth * 12, right: 8),
+        leading: const ExplorerFileIcon(),
+        title: Text(name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+        onTap: () => widget.onFileSelected(entry.path),
+      ),
     );
   }
 }

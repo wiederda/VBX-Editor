@@ -362,6 +362,8 @@ class _VbxEditorAppState extends State<VbxEditorApp> with WindowListener {
                               rootPath: _workspacePath!,
                               isDark: _isDarkTheme,
                               onFileSelected: _openFilePath,
+                              onRenameFile: _renameExplorerFile,
+                              onDeleteFile: _deleteExplorerFile,
                               onClose: () => setState(() {
                                 _projectExplorerVisible = false;
                               }),
