@@ -140,6 +140,18 @@ class _VbxEditorAppState extends State<VbxEditorApp> with WindowListener {
 
   final TextEditingController _searchController = TextEditingController();
 
+  final TextEditingController _replaceController = TextEditingController();
+
+  bool _replaceVisible = false;
+
+  EditorTab? _replaceAllResultTab;
+
+  String? _replaceAllResultSearch;
+
+  String? _replaceAllResultReplacement;
+
+  String? _replaceAllResultText;
+
   int _searchMatchIndex = -1;
 
   List<int> _searchMatches = [];
@@ -302,6 +314,7 @@ class _VbxEditorAppState extends State<VbxEditorApp> with WindowListener {
     widget.singleInstanceService.dispose();
 
     _searchController.dispose();
+    _replaceController.dispose();
 
     for (final tab in _tabs) {
       tab.dispose();
@@ -330,6 +343,10 @@ class _VbxEditorAppState extends State<VbxEditorApp> with WindowListener {
           ): () {
             _saveCurrentFile();
           },
+          LogicalKeySet(
+            LogicalKeyboardKey.control,
+            LogicalKeyboardKey.keyF,
+          ): _openSearch,
           LogicalKeySet(
             LogicalKeyboardKey.control,
             LogicalKeyboardKey.keyZ,

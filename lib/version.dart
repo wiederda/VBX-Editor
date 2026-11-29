@@ -1,1 +1,1 @@
-const String kEditorVersion = '1.0.2.1';
+const String kEditorVersion = '1.0.2.2';

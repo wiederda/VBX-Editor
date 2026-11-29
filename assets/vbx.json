@@ -50,6 +50,7 @@
     "public",
     "const",
     "print",
+    "println",
     "if",
     "then",
     "else",
@@ -1225,12 +1226,12 @@
         "syntax": "file.Head(path, n)"
       },
       "InsertLineAfter": {
-        "description": "Fügt nach der ersten Zeile, die mit dem Suchtext beginnt, eine neue Zeile ein, sofern es diese Zeile noch nicht gibt. Optional: nach allen passenden Zeilen. Gibt die Anzahl eingefügter Zeilen zurück (0 = nicht gefunden oder bereits vorhanden).",
-        "syntax": "file.InsertLineAfter(pfad, ausgabepfad, suchtext, neuezeile, [alle])"
+        "description": ") Fügt direkt unter der ersten Zeile, die exakt der Ankerzeile entspricht, eine oder mehrere neue Zeilen (String oder Array) ein. Bereits vorhandene Zeilen werden nicht doppelt eingefügt. Gibt die Anzahl eingefügter Zeilen zurück (0 = alle bereits vorhanden). Ankerzeile nicht gefunden = Fehler.",
+        "syntax": "file.InsertLineAfter(pfad, ausgabepfad, ankerzeile, neuezeile(n)"
       },
       "InsertLineBefore": {
-        "description": "Fügt vor der ersten Zeile, die mit dem Suchtext beginnt, eine neue Zeile ein, sofern es diese Zeile noch nicht gibt. Optional: vor allen passenden Zeilen. Gibt die Anzahl eingefügter Zeilen zurück (0 = nicht gefunden oder bereits vorhanden).",
-        "syntax": "file.InsertLineBefore(pfad, ausgabepfad, suchtext, neuezeile, [alle])"
+        "description": ") Fügt direkt über der ersten Zeile, die exakt der Ankerzeile entspricht, eine oder mehrere neue Zeilen (String oder Array) ein. Bereits vorhandene Zeilen werden nicht doppelt eingefügt. Gibt die Anzahl eingefügter Zeilen zurück (0 = alle bereits vorhanden). Ankerzeile nicht gefunden = Fehler.",
+        "syntax": "file.InsertLineBefore(pfad, ausgabepfad, ankerzeile, neuezeile(n)"
       },
       "InsertTextAfter": {
         "description": "Fügt in jeder Zeile nach der ersten Fundstelle des Suchtextes den angegebenen Text ein. Ist der Ausgabepfad leer, wird die Originaldatei überschrieben.",
@@ -1391,6 +1392,10 @@
       "AccessTime": {
         "description": "Gibt den Zeitpunkt des letzten Zugriffs zurück.",
         "syntax": "folder.AccessTime(path)"
+      },
+      "Changed": {
+        "description": "Prüft, ob sich Dateien im Ordner seit dem letzten Aufruf geändert haben (neu, gelöscht, geändert). Der Zustand wird in stateFile gespeichert. Erster Aufruf (keine stateFile) legt nur die Basis an und gibt False zurück.",
+        "syntax": "folder.Changed(path, stateFile [, ignore, useHash])"
       },
       "CheckHash": {
         "description": "Validiert Dubletten mittels Quick-Hash + SHA256 (parallelisiert).",
@@ -3243,8 +3248,8 @@
         "syntax": "zip.Exists(zipPath, entryName)"
       },
       "Extract": {
-        "description": "Entpackt ein ZIP-Archiv. Optional können führende Verzeichnisebenen entfernt werden. Schützt gegen Zip-Slip.",
-        "syntax": "zip.Extract(zipPath, dest [, password|stripComponents] [, stripComponents])"
+        "description": "Entpackt ein ZIP-Archiv. stripComponents entfernt führende Verzeichnisebenen, höchstens aber so viele, wie alle Einträge gemeinsam haben. \"auto\" entfernt so viele wie möglich. Schützt gegen Zip-Slip.",
+        "syntax": "zip.Extract(zipPath, dest [, password|stripComponents|\"auto\"] [, stripComponents|\"auto\"])"
       },
       "IsValid": {
         "description": "Prüft, ob eine Datei ein gültiges ZIP-Archiv ist (Inhalt, nicht nur Dateiendung).",

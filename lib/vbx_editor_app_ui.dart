@@ -380,6 +380,38 @@ extension _VbxEditorAppUi on _VbxEditorAppState {
               onPressed: _findNext,
               icon: const Icon(Icons.keyboard_arrow_down),
             ),
+
+            IconButton(
+              tooltip: _replaceVisible ? 'Ersetzen schließen' : 'Suchen & Ersetzen',
+              onPressed: _toggleReplace,
+              icon: const Icon(Icons.find_replace),
+            ),
+
+            if (_replaceVisible) ...[
+              SizedBox(
+                width: 200,
+                height: 38,
+                child: TextField(
+                  controller: _replaceController,
+                  decoration: const InputDecoration(
+                    hintText: 'Ersetzen durch ...',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => _replaceCurrent(),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Treffer ersetzen',
+                onPressed: _replaceCurrent,
+                icon: const Icon(Icons.swap_horiz),
+              ),
+              IconButton(
+                tooltip: 'Alle Treffer ersetzen',
+                onPressed: _replaceAll,
+                icon: const Icon(Icons.done_all),
+              ),
+            ],
           ],
 
           IconButton(
